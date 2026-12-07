@@ -37,7 +37,7 @@ function fill(rgb: string): ExcelJS.Fill {
  * Bangun workbook rekap PERSIS format DH_NOV-DES.xlsx:
  * judul 2 baris di tengah, kepala hijau, baris nomor kuning, kolom tanggal
  * merah sesuai pengaturan kalender rekap bulan itu (bawaan: hari Minggu),
- * nama guru merge per guru, rumus Jumlah JP / Jumlah Honor / Total,
+ * nama guru merge per guru, nilai Jumlah JP / Jumlah Honor / Total,
  * baris JUMLAH TOTAL, blok tanda tangan di bawah kolom Jumlah Honor–Total.
  * Jumlah kolom tanggal mengikuti daysCount (bawaan: hari kalender asli).
  */
@@ -82,7 +82,6 @@ export async function buildRekapWorkbook(opts: {
   const colHonor = colJP + 2;
   const colTotal = colJP + 3;
   const LAST = colTotal;
-  const letter = (c: number) => ws.getColumn(c).letter;
 
   // Lebar kolom persis file contoh (per peran kolom)
   for (let c = 1; c <= LAST + 1; c++) {
@@ -175,9 +174,10 @@ export async function buildRekapWorkbook(opts: {
 
   // Data guru mulai baris 7
   let row = 7;
-  const firstDataRow = row;
+  let grandTotal = 0;
   teachers.forEach((t, idx) => {
     const start = row;
+    let teacherHonor = 0;
     t.rows.forEach((r) => {
       // Tanggal 1–ndays (JP pada tanggal di luar kolom tetap terhitung
       // di total lewat API; di lembar ini selnya memang tidak tampil)
@@ -198,19 +198,21 @@ export async function buildRekapWorkbook(opts: {
         cell.border = borderAll;
         cell.alignment = { vertical: "middle" };
       }
-      // Jumlah JP = SUM(kolom tanggal baris ini) + JP pada tanggal di luar
-      // jumlah kolom (selnya tidak tampil, totalnya tetap terhitung — sama
-      // seperti tabel web). Tanpa JP luar kolom, rumusnya SUM murni.
-      const extraJp = r.perDay.slice(ndays).reduce((s, v) => s + (v || 0), 0);
+      // Jumlah JP & Jumlah Honor ditulis sebagai NILAI hasil hitungan,
+      // BUKAN rumus Excel: berkas dari ExcelJS tidak menyimpan hasil
+      // rumus, dan penampil spreadsheet Android tidak menghitung ulang
+      // rumus — kolom honor/total tampil "-" padahal JP-nya tercatat
+      // (bug 2026-12-07). Total JP = jumlah seluruh perDay baris ini,
+      // termasuk JP pada tanggal di luar jumlah kolom (selnya tidak
+      // tampil, totalnya tetap terhitung — sama seperti tabel web).
+      const totalJp = r.perDay.reduce((s, v) => s + (v || 0), 0);
       const aj = ws.getCell(row, colJP);
-      aj.value = {
-        formula:
-          `SUM(${letter(5)}${row}:${letter(4 + ndays)}${row})` +
-          (extraJp ? `+${extraJp}` : ""),
-      };
+      aj.value = totalJp;
       aj.numFmt = "0";
+      const honorBaris = totalJp * tarif;
+      teacherHonor += honorBaris;
       const al = ws.getCell(row, colHonor);
-      al.value = { formula: `${letter(colJP)}${row}*${tarif}` };
+      al.value = honorBaris;
       al.numFmt = ACCT;
       for (const c of [colJP, colHonor]) {
         const cell = ws.getCell(row, c);
@@ -246,12 +248,13 @@ export async function buildRekapWorkbook(opts: {
     const ak = ws.getCell(start, colTunj);
     if (t.positionAllowance) ak.value = t.positionAllowance;
     ak.alignment = { horizontal: "center", vertical: "middle" };
-    // Total = honor semua baris guru + tunjangan + bonus - potongan
+    // Total = honor semua baris guru + tunjangan + bonus - potongan,
+    // sebagai nilai langsung (susunan hitungan meniru persis total
+    // guru pada /api/rekap).
+    const totalGuru = teacherHonor + t.positionAllowance + t.bonus - t.potongan;
+    grandTotal += totalGuru;
     const am = ws.getCell(start, colTotal);
-    let formula = `SUM(${letter(colHonor)}${start}:${letter(colHonor)}${end})+${letter(colTunj)}${start}`;
-    if (t.bonus) formula += `+${t.bonus}`;
-    if (t.potongan) formula += `-${t.potongan}`;
-    am.value = { formula };
+    am.value = totalGuru;
     am.alignment = { horizontal: "center", vertical: "middle" };
   });
 
@@ -263,7 +266,7 @@ export async function buildRekapWorkbook(opts: {
   lbl.font = { name: FONT, size: 14, bold: true };
   lbl.alignment = { horizontal: "center", vertical: "middle" };
   const tot = ws.getCell(totalRow, LAST);
-  tot.value = { formula: `SUM(${letter(colTotal)}${firstDataRow}:${letter(colTotal)}${totalRow - 1})` };
+  tot.value = grandTotal;
   tot.numFmt = ACCT_TOTAL;
   tot.font = { name: FONT, size: 14, bold: true };
   tot.alignment = { horizontal: "center", vertical: "middle" };
