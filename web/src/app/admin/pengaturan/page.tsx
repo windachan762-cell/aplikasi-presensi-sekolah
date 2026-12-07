@@ -25,6 +25,8 @@ import type { ModeGajian } from "@/lib/periode";
  * cron pihak ketiga (cron-job.org) yang menuntaskan sesi lewat
  * /api/cron/selesai-otomatis; kuncinya tinggal di tabel
  * cron_otomatis_config, tidak pernah di settings.
+ * Kartu "Notifikasi & Firebase" hanya status + pintu masuk ke
+ * halaman /admin/notifikasi — pengaturan lengkapnya tinggal di sana.
  */
 export default function PengaturanAdminPage() {
   const { profile } = useProfile({ requireAdmin: true });
@@ -117,6 +119,7 @@ export default function PengaturanAdminPage() {
       </div>
       <ModeGajianCard />
       <CronOtomatisCard />
+      <NotifikasiFirebaseCard />
       <div className="card">
         <h2>Autentikasi 2 faktor (2FA)</h2>
         <TotpSetup enabled={Boolean(profile?.totp_enabled)} />
@@ -311,6 +314,81 @@ function ModeGajianCard() {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+interface NotifikasiResp {
+  firebase: { project_id: string; client_email: string; updated_at: string | null } | null;
+  master: boolean;
+}
+
+/**
+ * Kartu NOTIFIKASI & FIREBASE (khusus admin) — hanya STATUS + pintu
+ * masuk ke halaman /admin/notifikasi; seluruh pengaturan (kunci
+ * Service Account, saklar per jenis, kirim uji) tinggal di halaman
+ * itu agar tidak ada UI ganda. Status dibaca dari
+ * GET /api/admin/notifikasi (metadata tersamar — kunci tidak pernah
+ * ikut terkirim).
+ */
+function NotifikasiFirebaseCard() {
+  const [dimuat, setDimuat] = useState(false);
+  const [gagal, setGagal] = useState(false);
+  const [firebase, setFirebase] = useState<NotifikasiResp["firebase"]>(null);
+  const [master, setMaster] = useState(true);
+
+  useEffect(() => {
+    apiGet<NotifikasiResp>("/api/admin/notifikasi")
+      .then((d) => {
+        setFirebase(d.firebase);
+        setMaster(d.master);
+        setDimuat(true);
+      })
+      .catch(() => {
+        setGagal(true);
+        setDimuat(true);
+      });
+  }, []);
+
+  return (
+    <div className="card">
+      <h2>Notifikasi &amp; Firebase</h2>
+      <p className="muted" style={{ marginTop: 0 }}>
+        Notifikasi push ke HP guru dan admin — presensi menunggu
+        verifikasi, presensi disetujui/ditolak, jadwal pelajaran baru,
+        dan pengingat sesi — dikirim lewat Firebase. Di halaman
+        pengaturannya admin menempel kunci Service Account Firebase,
+        mengatur saklar tiap jenis notifikasi, dan mengirim notifikasi
+        uji.
+      </p>
+      {!dimuat ? (
+        <p className="muted">Memuat status…</p>
+      ) : gagal ? (
+        <p className="muted">
+          Status tidak bisa dimuat — buka halaman pengaturannya untuk
+          memeriksa.
+        </p>
+      ) : (
+        <>
+          <p style={{ margin: "4px 0" }}>
+            Firebase:{" "}
+            {firebase ? (
+              <>
+                <b>Terhubung</b> — {firebase.project_id}
+              </>
+            ) : (
+              <b>Belum diatur</b>
+            )}
+          </p>
+          <p style={{ margin: "4px 0" }}>
+            Notifikasi: <b>{master ? "Aktif" : "Nonaktif"}</b> (saklar
+            induk)
+          </p>
+        </>
+      )}
+      <Link className="btn" href="/admin/notifikasi" style={{ marginTop: 12 }}>
+        Buka Pengaturan Notifikasi
+      </Link>
     </div>
   );
 }
