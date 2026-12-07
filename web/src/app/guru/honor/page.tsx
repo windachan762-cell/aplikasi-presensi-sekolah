@@ -5,6 +5,7 @@ import { LoadError, SkeletonTable } from "@/components/Loading";
 import AdjRincianSheet from "@/components/AdjRincianSheet";
 import PeriodePicker, {
   kunciPeriodeBawaan,
+  labelModePeriode,
   PeriodeBelumMulaiNote,
   periodeDariKonteks,
   PeriodeKonteksError,
@@ -63,7 +64,7 @@ export default function SlipHonorPage() {
     <div className="card">
       <h2>Slip honor saya</h2>
       <div>
-        <label htmlFor="periode-gajian">Periode gajian</label>
+        <label htmlFor="periode-gajian">Periode {labelModePeriode(ctx)}</label>
         {ctx ? (
           <PeriodePicker
             id="periode-gajian"

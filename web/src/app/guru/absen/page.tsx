@@ -8,6 +8,7 @@ import { buildProofPhotoName, readExifCaptureTime, wibParts } from "@/lib/photoN
 import { parseMenitPerJp, MENIT_PER_JP, tanggalPanjang } from "@/lib/format";
 import { useToast } from "@/components/Toast";
 import ModePresensi from "@/components/ModePresensi";
+import TimeSelect from "@/components/TimeSelect";
 import { BannerSesiAktif, useSesiAktif } from "@/components/SesiAktif";
 import LiburBanner, { useLiburAktif } from "@/components/LiburBanner";
 import { useAutoJam } from "@/lib/useAutoJam";
@@ -316,11 +317,11 @@ export default function AbsenPage() {
         <div className="grid2">
           <div>
             <label htmlFor="mulai">Pukul mulai mengajar</label>
-            <input id="mulai" type="time" required value={start} onChange={(e) => ubahStart(e.target.value)} />
+            <TimeSelect id="mulai" required value={start} onChange={ubahStart} />
           </div>
           <div>
             <label htmlFor="selesai">Pukul selesai mengajar</label>
-            <input id="selesai" type="time" required value={end} onChange={(e) => ubahEnd(e.target.value)} />
+            <TimeSelect id="selesai" required value={end} onChange={ubahEnd} />
           </div>
         </div>
         <div className="grid2">

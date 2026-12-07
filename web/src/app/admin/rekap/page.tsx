@@ -10,6 +10,7 @@ import { NAMA_BULAN, periodeSekarangWIB, rp } from "@/lib/format";
 import { parseRedDatesText } from "@/lib/rekap-cal";
 import PeriodePicker, {
   kunciPeriodeBawaan,
+  labelModePeriode,
   PeriodeBelumMulaiNote,
   periodeDariKonteks,
   PeriodeStatusChip,
@@ -340,7 +341,7 @@ export default function RekapPage() {
             aria-pressed={tampilan === "periode"}
             onClick={() => setTampilan("periode")}
           >
-            Periode Gajian
+            {labelModePeriode(ctx)}
           </button>
           <button
             type="button"
@@ -362,7 +363,7 @@ export default function RekapPage() {
       {tampilan === "periode" ? (
         <div className="grid2">
           <div>
-            <label htmlFor="rekap-periode">Periode gajian</label>
+            <label htmlFor="rekap-periode">Periode {labelModePeriode(ctx)}</label>
             {ctx ? (
               <PeriodePicker
                 id="rekap-periode"

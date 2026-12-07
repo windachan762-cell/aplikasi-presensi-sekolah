@@ -233,6 +233,10 @@ export default function AdminHome() {
             <span className="nav-ic"><NavIcon name="calendar" size={21} /></span>
             Libur — tetapkan periode libur, presensi baru tertutup selama libur
           </Link>
+          <Link href="/admin/jadwal">
+            <span className="nav-ic"><NavIcon name="calendar" size={21} /></span>
+            Jadwal Pelajaran — unggah &amp; hapus PDF jadwal untuk guru
+          </Link>
           <Link href="/admin/rekap">
             <span className="nav-ic"><NavIcon name="table" size={21} /></span>
             Rekap bulanan &amp; export Excel

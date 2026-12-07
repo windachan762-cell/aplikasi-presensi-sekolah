@@ -19,7 +19,7 @@ import {
 import type { ModeGajian } from "@/lib/periode";
 import { rp, tanggalPanjang } from "@/lib/format";
 import { hariIniWIB, jamTitik, selesaiEfektif, sisaWaktuText } from "@/lib/selesai";
-import type { Assignment, Attendance, TeacherPosition } from "@/lib/types";
+import type { Assignment, Attendance } from "@/lib/types";
 
 type TodayRow = Attendance & { mapel: string };
 
@@ -57,17 +57,13 @@ export default function GuruHome() {
       .catch(() => setLogins([]));
   }, [profile, configured]);
 
-  // Jabatan guru ini sendiri (endpoint penugasan untuk akun mengajar
-  // mengembalikan miliknya) — ditampilkan di kartu sambutan hanya
-  // bila ada; kegagalan muat cukup menyembunyikannya.
-  const [myPositions, setMyPositions] = useState<string[]>([]);
-
-  useEffect(() => {
-    if (!profile || !configured) return;
-    apiGet<{ teacherPositions: TeacherPosition[] }>("/api/teacher-positions")
-      .then((d) => setMyPositions(d.teacherPositions.map((p) => p.position)))
-      .catch(() => setMyPositions([]));
-  }, [profile, configured]);
+  // Jabatan guru ini sendiri — diambil dari profile.positions
+  // (/api/auth/me menyaring teacher_positions milik data guru akun
+  // ini di server). JANGAN memanggil /api/teacher-positions tanpa
+  // ?teacher_id= di sini: untuk pemanggil admin endpoint itu
+  // mengembalikan jabatan SEMUA guru, sehingga kartu sambutan
+  // sempat menampilkan seluruh katalog (bug 2026-12-07).
+  const myPositions = profile?.positions ?? [];
 
   useEffect(() => {
     const t = setInterval(() => setTick(Date.now()), 30000);
@@ -193,6 +189,42 @@ export default function GuruHome() {
           Menggantikan guru lain yang berhalangan? Pakai <b>Presensi Piket</b> — honor
           sesi pengganti tercatat terpisah sebagai “Honor Guru Piket” di slip Anda.
         </p>
+      </div>
+      {/* Menu pemintasan guru — meniru pola "Jalan pintas" Beranda
+          Admin (permintaan user 2026-12-07): guru juga punya jalan
+          pintas ke menu-menu utamanya, bukan hanya admin. */}
+      <div className="card">
+        <h2>Jalan pintas</h2>
+        <div className="shortcut-grid">
+          <Link href="/guru/absen">
+            <span className="nav-ic"><NavIcon name="camera" size={21} /></span>
+            Presensi Mengajar
+          </Link>
+          <Link href="/guru/piket">
+            <span className="nav-ic"><NavIcon name="swap" size={21} /></span>
+            Presensi Piket
+          </Link>
+          <Link href="/guru/riwayat">
+            <span className="nav-ic"><NavIcon name="history" size={21} /></span>
+            Riwayat Presensi
+          </Link>
+          <Link href="/guru/honor">
+            <span className="nav-ic"><NavIcon name="wallet" size={21} /></span>
+            Slip Honor
+          </Link>
+          <Link href="/guru/slip">
+            <span className="nav-ic"><NavIcon name="banknote" size={21} /></span>
+            Slip Gaji
+          </Link>
+          <Link href="/guru/jadwal">
+            <span className="nav-ic"><NavIcon name="calendar" size={21} /></span>
+            Jadwal Pelajaran
+          </Link>
+          <Link href="/guru/pengaturan">
+            <span className="nav-ic"><NavIcon name="gear" size={21} /></span>
+            Pengaturan
+          </Link>
+        </div>
       </div>
       {todayState === "ok" && ongoing.length > 0 && (
         <div className="card">

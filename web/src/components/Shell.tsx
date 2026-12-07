@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Logo from "@/components/Logo";
+import PushBridge from "@/components/PushBridge";
 import { LoadingScreen } from "@/components/Loading";
 import { useToast } from "@/components/Toast";
 import { refreshSessionOnce } from "@/lib/api";
@@ -13,6 +14,13 @@ import { inisialNama } from "@/lib/format";
 /* Ikon garis SVG gaya Stitch: stroke konsisten 1.8, ujung membulat,
    mengikuti warna teks (currentColor). Bukan emoji. */
 const ICON_PATHS: Record<string, React.ReactNode> = {
+  /* Lonceng: menu Notifikasi (push FCM). */
+  bell: (
+    <>
+      <path d="M6 9.5a6 6 0 1 1 12 0c0 4 1.2 5.4 2 6.5H4c.8-1.1 2-2.5 2-6.5Z" />
+      <path d="M10 19a2.2 2.2 0 0 0 4 0" />
+    </>
+  ),
   dashboard: (
     <>
       <rect x="3.5" y="3.5" width="7" height="7" rx="1.8" />
@@ -323,6 +331,8 @@ const ADMIN_NAV = [
   { href: "/admin/honor", label: "Honor & Penyesuaian", icon: "banknote" },
   { href: "/admin/slip", label: "Slip Gaji Guru", icon: "wallet" },
   { href: "/admin/libur", label: "Libur", icon: "calendar" },
+  { href: "/admin/jadwal", label: "Jadwal Pelajaran", icon: "calendar" },
+  { href: "/admin/notifikasi", label: "Notifikasi", icon: "bell" },
   { href: "/admin/rekap", label: "Rekap & Export", icon: "table" },
   { href: "/admin/riwayat", label: "Riwayat Presensi Semua Guru", icon: "history" },
   { href: "/admin/keamanan", label: "Akun & Keamanan", icon: "key" },
@@ -351,6 +361,8 @@ const PAGE_TITLES: Record<string, string> = {
   "/admin/honor": "Honor & Penyesuaian",
   "/admin/slip": "Slip Gaji Guru",
   "/admin/libur": "Libur",
+  "/admin/jadwal": "Jadwal Pelajaran",
+  "/admin/notifikasi": "Notifikasi",
   "/admin/rekap": "Rekap & Export",
   "/admin/riwayat": "Riwayat Presensi Semua Guru",
   "/admin/keamanan": "Akun & Keamanan",
@@ -362,6 +374,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/guru/riwayat": "Riwayat",
   "/guru/honor": "Slip Honor",
   "/guru/slip": "Slip Gaji Saya",
+  "/guru/jadwal": "Jadwal Pelajaran",
   "/guru/pengaturan": "Pengaturan",
   "/guru/ganti-sandi": "Pengaturan",
 };
@@ -648,6 +661,7 @@ export default function Shell({
           </div>
         </div>
         <ConfigNotice configured={configured} />
+        <PushBridge />
         {children}
       </div>
       <nav className="tabbar" aria-label="Navigasi utama">

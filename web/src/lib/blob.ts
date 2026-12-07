@@ -191,3 +191,41 @@ export async function readSignature(
 export async function deleteSignature(ttdPath: string): Promise<void> {
   await deletePhoto(ttdPath).catch(() => false);
 }
+
+/* ---------- Jadwal Pelajaran (PDF, dikelola admin) ----------
+ * PDF jadwal diunggah LANGSUNG dari browser admin ke Vercel Blob
+ * privat (client upload, lihat /api/admin/jadwal/upload) dengan
+ * pathname 'jadwal/<id>.pdf' — server tidak pernah menerima isi
+ * berkasnya. Yang disimpan di tabel jadwal_pdf adalah PATHNAME itu;
+ * berkas hanya disajikan ke pengguna yang masuk lewat route
+ * terautentikasi /api/jadwal/[id]/file. Baca/hapus di sini mengikuti
+ * pola foto bukti (termasuk fallback 'local:' untuk dev — berkas
+ * lokal hanya ada bila pernah ditulis savePhoto-style; unggahan
+ * klien memang butuh token blob). */
+export async function readJadwalPdf(
+  jadwalPath: string
+): Promise<{ data: Buffer; contentType: string } | null> {
+  try {
+    if (jadwalPath.startsWith(LOCAL_PREFIX)) {
+      const rel = jadwalPath.slice(LOCAL_PREFIX.length);
+      const file = path.join(process.cwd(), "public", "uploads", rel);
+      const data = await fs.readFile(file);
+      return { data, contentType: "application/pdf" };
+    }
+    if (hasBlobToken) {
+      const { get } = await import("@vercel/blob");
+      const res = await get(jadwalPath, { access: "private" });
+      if (!res || res.statusCode !== 200 || !res.stream) return null;
+      const buf = Buffer.from(await new Response(res.stream).arrayBuffer());
+      return { data: buf, contentType: res.blob.contentType || "application/pdf" };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** Hapus berkas jadwal — mekaniknya identik hapus foto bukti. */
+export async function deleteJadwalPdf(jadwalPath: string): Promise<boolean> {
+  return deletePhoto(jadwalPath);
+}

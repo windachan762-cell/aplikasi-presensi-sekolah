@@ -8,6 +8,7 @@ import Petunjuk from "@/components/Petunjuk";
 import { NAMA_BULAN, periodeSekarangWIB, periodKey, rp, tanggalPanjang } from "@/lib/format";
 import PeriodePicker, {
   kunciPeriodeBawaan,
+  labelModePeriode,
   PeriodeBelumMulaiNote,
   periodeDariKonteks,
   PeriodeKonteksError,
@@ -422,7 +423,7 @@ export default function HonorAdminPage() {
         {modeDua ? (
           <div className="grid2">
             <div>
-              <label htmlFor="periode-gajian">Periode gajian (2 minggu)</label>
+              <label htmlFor="periode-gajian">Periode {labelModePeriode(ctx)}</label>
               {ctx ? (
                 <PeriodePicker
                   id="periode-gajian"

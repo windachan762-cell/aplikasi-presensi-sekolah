@@ -6,7 +6,10 @@ import { newId, query, queryOne, run } from "@/lib/db";
 import { ensureSelesaiColumns } from "@/lib/selesai-server";
 import { ensurePiketColumns } from "@/lib/piket-server";
 import { ensureTolakColumns } from "@/lib/tolak-server";
-import { jamTitik, selesaiEfektif } from "@/lib/selesai";
+import { jamTitik, jpEfektif, selesaiEfektif } from "@/lib/selesai";
+import { kirimPush, userIdsUntukTeacherRow } from "@/lib/notifikasi-server";
+import { loadSettings } from "@/lib/honor-server";
+import { rp } from "@/lib/format";
 import { liburAktifHariIni } from "@/lib/holidays-server";
 import { labelRentang } from "@/lib/periode";
 
@@ -270,6 +273,31 @@ export async function POST(req: NextRequest) {
       alasan_piket,
     ]
   );
+  /* Notifikasi push ke semua admin: presensi baru menunggu
+   * verifikasi. kirimPush tidak pernah melempar — kegagalan
+   * notifikasi TIDAK boleh menggagalkan pengiriman presensi. */
+  try {
+    const asg = assignment_id
+      ? await queryOne(
+          "SELECT jenjang, subject FROM teaching_assignments WHERE id = ?",
+          [assignment_id]
+        )
+      : null;
+    const labelMapel = asg
+      ? `${String(asg.subject)} — ${String(asg.jenjang)}`
+      : jenis === "piket"
+        ? "Piket"
+        : "Mengajar";
+    await kirimPush({
+      kePeran: "admin",
+      jenis: "presensi_menunggu",
+      judul: "Presensi menunggu verifikasi",
+      isi: `${r.user.full_name} mengirim presensi ${labelMapel} · ${jp} JP (${jamTitik(start_time)}–${jamTitik(end_time)}). Ketuk untuk memeriksa & menyetujui.`,
+      url: "/admin/verifikasi",
+    });
+  } catch (e) {
+    console.error("[notifikasi] pemicu presensi_menunggu gagal:", e);
+  }
   return NextResponse.json({ ok: true, id });
 }
 
@@ -299,5 +327,48 @@ export async function PATCH(req: NextRequest) {
     "UPDATE attendance SET status = ?, reviewed_by = ?, reviewed_at = datetime('now'), review_note = ?, alasan_tolak = ? WHERE id = ?",
     [status, r.user.id, b.note ? String(b.note) : null, alasanTolak, id]
   );
+  /* Notifikasi push ke guru pemilik presensi atas keputusan ini.
+   * kirimPush tidak pernah melempar — kegagalan notifikasi TIDAK
+   * boleh menggagalkan penyimpanan keputusan. */
+  try {
+    await ensureSelesaiColumns();
+    const row = await queryOne(
+      `SELECT a.*, ta.jenjang AS asg_jenjang, ta.subject AS asg_subject
+       FROM attendance a
+       LEFT JOIN teaching_assignments ta ON ta.id = a.assignment_id
+       WHERE a.id = ?`,
+      [id]
+    );
+    if (row) {
+      const labelMapel =
+        row.asg_jenjang && row.asg_subject
+          ? `${String(row.asg_subject)} — ${String(row.asg_jenjang)}`
+          : row.jenis === "piket"
+            ? "Piket"
+            : "Mengajar";
+      const penerima = await userIdsUntukTeacherRow(String(row.teacher_id));
+      if (status === "acc") {
+        const jpEf = jpEfektif(row);
+        const settings = await loadSettings();
+        await kirimPush({
+          keUserIds: penerima,
+          jenis: "presensi_acc",
+          judul: "Presensi disetujui",
+          isi: `Presensi ${labelMapel} · ${jpEf} JP hari ini telah di-ACC. Honor ${rp(jpEf * settings.tarif_jp)} tercatat pada periode berjalan.`,
+          url: "/guru/riwayat",
+        });
+      } else {
+        await kirimPush({
+          keUserIds: penerima,
+          jenis: "presensi_tolak",
+          judul: "Presensi ditolak",
+          isi: `Presensi ${labelMapel} hari ini ditolak admin. Alasan: ${alasanTolak || "tanpa alasan tertulis"}. Silakan kirim ulang presensinya.`,
+          url: "/guru/riwayat",
+        });
+      }
+    }
+  } catch (e) {
+    console.error("[notifikasi] pemicu keputusan verifikasi gagal:", e);
+  }
   return NextResponse.json({ ok: true });
 }

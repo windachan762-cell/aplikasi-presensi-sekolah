@@ -19,6 +19,10 @@ const SELESAI_COLUMNS: Record<string, string> = {
   // MAUPUN 'manual'. NULL pada baris lama = tidak ada fakta beku.
   menit_awal: "INTEGER",
   toleransi_menit: "INTEGER",
+  // Pengingat sesi (notifikasi push 2026-12-07): 1 = pengingat
+  // "sesi hampir berakhir" sudah dikirim oleh cron eksternal untuk
+  // sesi ini, agar tidak dikirim berulang setiap menit.
+  pengingat_terkirim: "INTEGER",
 };
 
 let columnsReady: Promise<void> | null = null;

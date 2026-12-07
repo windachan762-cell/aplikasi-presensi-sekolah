@@ -405,6 +405,55 @@ button, input, select, textarea { font: inherit; }
 .btn.ok { background: var(--acc); box-shadow: 0 2px 0 0 #14532d, 0 4px 12px -2px rgba(21, 128, 61, 0.25); }
 .btn.ok:active:not(:disabled) { box-shadow: 0 1px 0 0 #14532d; }
 .btn.small { padding: 7px 14px; font-size: 13.5px; border-radius: var(--radius); min-height: var(--tap); }
+/* Saklar (switch) — dipakai menu Notifikasi: baris label + tombol
+   geser. Area ketuk tombol penuh 52×48px (≥ target sentuh app);
+   kenop bergerak dengan transform saja, 150ms ease-out. */
+.saklar-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--sp-3); padding: 10px 0; border-top: 1px solid var(--line);
+}
+.saklar-row:first-of-type { border-top: 0; }
+.saklar-teks { min-width: 0; }
+.saklar-teks b { display: block; font-size: 14.5px; color: var(--navy); }
+.saklar-teks span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+.saklar {
+  flex: 0 0 auto; width: 52px; height: 48px; padding: 0; border: 0;
+  background: transparent; cursor: pointer; display: grid; align-items: center;
+}
+.saklar:disabled { opacity: .55; cursor: not-allowed; }
+/* ---------- Kirim Notifikasi Khusus (admin, 2026-12-07) ----------
+   Pilihan penerima berbentuk baris radio selebar kartu (pola visual
+   .periode-row): target ketuk ≥48px, terpilih = latar primary-container
+   + tepi primary + tanda centang. Hitungan karakter kecil rata kanan
+   di bawah kolom judul/isi. */
+.khusus-hitung {
+  text-align: right; font-size: 12px; color: var(--muted);
+  margin-top: 4px; font-variant-numeric: tabular-nums;
+}
+.khusus-opsi {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; min-height: 56px; padding: 8px 10px;
+  background: transparent; border: 1px solid transparent;
+  border-radius: var(--radius-md); font: inherit; color: inherit;
+  text-align: left; cursor: pointer;
+}
+.khusus-opsi:hover { background: var(--surface-cont); }
+.khusus-opsi.selected { background: var(--primary-container); border-color: var(--primary); }
+.khusus-opsi-main { flex: 1 1 auto; min-width: 0; }
+.khusus-opsi-label { display: block; font-weight: 600; }
+.khusus-opsi-sub { display: block; font-size: 12.5px; color: var(--muted); margin-top: 1px; }
+.saklar .rel {
+  display: block; width: 52px; height: 30px; border-radius: 999px;
+  background: #cbd5e1; position: relative;
+  transition: background-color 150ms ease-out;
+}
+.saklar .rel::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(17, 28, 45, .35);
+  transition: transform 150ms ease-out;
+}
+.saklar[aria-checked="true"] .rel { background: var(--primary); }
+.saklar[aria-checked="true"] .rel::after { transform: translateX(22px); }
 label { display: block; font-weight: 600; font-size: 13.5px; margin: 12px 0 5px; color: var(--navy); }
 /* Isian: input-3d-recessed persis referensi */
 input, select, textarea {
