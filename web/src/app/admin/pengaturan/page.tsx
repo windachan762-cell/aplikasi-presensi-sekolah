@@ -1,16 +1,18 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { upload } from "@vercel/blob/client";
 import { NavIcon } from "@/components/Shell";
-import { apiGet, apiSend } from "@/lib/api";
+import { apiFetch, apiGet, apiSend } from "@/lib/api";
 import { useProfile } from "@/lib/useProfile";
 import TotpSetup from "@/components/TotpSetup";
 import TtdSetup from "@/components/TtdSetup";
 import PasswordInput from "@/components/PasswordInput";
 import Petunjuk from "@/components/Petunjuk";
 import { useToast } from "@/components/Toast";
-import { tanggalPanjang, tanggalSingkat } from "@/lib/format";
+import { tanggalPanjang, tanggalSingkat, tanggalWaktuWIB } from "@/lib/format";
 import type { ModeGajian } from "@/lib/periode";
+import type { JadwalPublik } from "@/lib/jadwal-server";
 
 /**
  * Pengaturan akun ADMIN sendiri (pribadi, bukan pengelolaan akun lain):
@@ -27,6 +29,9 @@ import type { ModeGajian } from "@/lib/periode";
  * cron_otomatis_config, tidak pernah di settings.
  * Kartu "Notifikasi & Firebase" hanya status + pintu masuk ke
  * halaman /admin/notifikasi — pengaturan lengkapnya tinggal di sana.
+ * Kartu "Setting Jadwal" mengelola jadwal aktif (unggah/ganti/
+ * hapus PDF) memakai endpoint yang sama dengan halaman
+ * /admin/jadwal — bukan jalur unggah kedua.
  */
 export default function PengaturanAdminPage() {
   const { profile } = useProfile({ requireAdmin: true });
@@ -120,6 +125,7 @@ export default function PengaturanAdminPage() {
       <ModeGajianCard />
       <CronOtomatisCard />
       <NotifikasiFirebaseCard />
+      <JadwalPelajaranCard />
       <div className="card">
         <h2>Autentikasi 2 faktor (2FA)</h2>
         <TotpSetup enabled={Boolean(profile?.totp_enabled)} />
@@ -633,6 +639,320 @@ function CronOtomatisCard() {
                 onClick={doAcakUlang}
               >
                 {aksiBusy === "acak-ulang" ? "Membuat…" : "Buat Ulang Kunci"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+/** Batas ukuran PDF jadwal — sama dengan yang ditegakkan server di token unggahan. */
+const MAKS_PDF_JADWAL = 15 * 1024 * 1024;
+
+function formatUkuranJadwal(bytes: number | null): string {
+  if (bytes == null) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1).replace(".", ",")} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2).replace(".", ",")} MB`;
+}
+
+/**
+ * Kartu SETTING JADWAL (khusus admin) — kontrol SUNGGUHAN atas
+ * jadwal yang tampil ke guru, memakai endpoint yang sama persis
+ * dengan halaman /admin/jadwal (daftar dari GET /api/jadwal, unggah
+ * langsung browser → Blob lewat /api/admin/jadwal/upload lalu
+ * didaftarkan via POST /api/admin/jadwal, hapus via DELETE
+ * /api/admin/jadwal/[id]). "Jadwal aktif" = jadwal terbaru (baris
+ * pertama daftar, urutan server terbaru dulu). Mengunggah dari kartu
+ * ini MENGGANTIKAN jadwal aktif itu: sesudah PDF baru terdaftar,
+ * jadwal aktif lama dihapus lewat endpoint yang sama — daftar
+ * lengkap & riwayat tetap dikelola di halaman Jadwal Pelajaran.
+ */
+function JadwalPelajaranCard() {
+  const toast = useToast();
+  const [dimuat, setDimuat] = useState(false);
+  const [gagal, setGagal] = useState(false);
+  const [rows, setRows] = useState<JadwalPublik[]>([]);
+  const [judul, setJudul] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [konfirmasiHapus, setKonfirmasiHapus] = useState(false);
+  const [hapusBusy, setHapusBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const aktif = rows[0] || null;
+  const uploading = progress !== null;
+  const formValid = !!file && judul.trim().length > 0 && !uploading;
+
+  async function muat() {
+    try {
+      const d = await apiGet<{ jadwal: JadwalPublik[] }>("/api/jadwal");
+      setRows(d.jadwal);
+      setGagal(false);
+    } catch {
+      setGagal(true);
+    }
+    setDimuat(true);
+  }
+
+  useEffect(() => {
+    muat();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function pilihFile(f: File | null) {
+    if (!f) {
+      setFile(null);
+      return;
+    }
+    const isPdf = f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf");
+    if (!isPdf) {
+      toast.error("Berkas harus berformat PDF.");
+      return;
+    }
+    if (f.size > MAKS_PDF_JADWAL) {
+      toast.error("Ukuran PDF melebihi batas 15 MB.");
+      return;
+    }
+    setFile(f);
+    if (!judul.trim()) {
+      setJudul(f.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim());
+    }
+  }
+
+  async function unggah(e: React.FormEvent) {
+    e.preventDefault();
+    if (!file || !judul.trim() || uploading) return;
+    const lama = aktif;
+    setProgress(0);
+    try {
+      const blob = await upload(`jadwal/${crypto.randomUUID()}.pdf`, file, {
+        access: "private",
+        handleUploadUrl: "/api/admin/jadwal/upload",
+        contentType: "application/pdf",
+        multipart: file.size > 4 * 1024 * 1024,
+        onUploadProgress: (p) => setProgress(Math.round(p.percentage)),
+      });
+      const d = await apiSend<{ jadwal: JadwalPublik; message?: string }>(
+        "/api/admin/jadwal",
+        "POST",
+        {
+          judul: judul.trim(),
+          blob_path: blob.pathname,
+          nama_file: file.name,
+          ukuran: file.size,
+        }
+      );
+      /* Ganti = jadwal aktif lama dihapus sesudah yang baru
+       * terdaftar, agar yang tampil ke guru selalu satu jadwal
+       * aktif dari kartu ini. Gagal menghapus lama tidak membatalkan
+       * unggahan — admin diberi tahu agar membuangnya dari halaman
+       * Jadwal Pelajaran. */
+      let gagalGanti = false;
+      if (lama && lama.id !== d.jadwal.id) {
+        const res = await apiFetch(`/api/admin/jadwal/${lama.id}`, {
+          method: "DELETE",
+        }).catch(() => null);
+        if (!res || !res.ok) gagalGanti = true;
+      }
+      toast.success(d.message || "Jadwal pelajaran tersimpan.");
+      if (gagalGanti) {
+        toast.error(
+          "Jadwal baru tersimpan, tetapi jadwal lama belum terhapus — hapus dari halaman Jadwal Pelajaran."
+        );
+      }
+      setJudul("");
+      setFile(null);
+      if (fileRef.current) fileRef.current.value = "";
+      await muat();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal mengunggah jadwal.");
+    } finally {
+      setProgress(null);
+    }
+  }
+
+  async function doHapus() {
+    if (!aktif || hapusBusy) return;
+    setHapusBusy(true);
+    try {
+      const res = await apiFetch(`/api/admin/jadwal/${aktif.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const b = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(b.error || "Gagal menghapus jadwal.");
+      }
+      toast.success("Jadwal pelajaran dihapus.");
+      setKonfirmasiHapus(false);
+      await muat();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal menghapus jadwal.");
+    } finally {
+      setHapusBusy(false);
+    }
+  }
+
+  return (
+    <div className="card">
+      <h2>Setting Jadwal</h2>
+      <p className="muted" style={{ marginTop: 0 }}>
+        Unggah PDF jadwal pelajaran dari sini — jadwal yang tampil di
+        kartu ini adalah yang dilihat guru dari menu Jadwal Pelajaran
+        mereka.
+      </p>
+      <Petunjuk
+        steps={[
+          <>
+            PDF yang diunggah di sini <b>langsung tampil</b> di menu{" "}
+            <b>Jadwal Pelajaran</b> guru.
+          </>,
+          <>
+            Mengunggah PDF baru <b>menggantikan</b> jadwal aktif yang
+            tampil di kartu ini — yang lama ikut terhapus.
+          </>,
+          <>
+            Setiap unggahan jadwal memicu notifikasi{" "}
+            <b>&quot;Jadwal pelajaran baru&quot;</b> ke guru, sesuai
+            saklar di Pengaturan Notifikasi.
+          </>,
+        ]}
+      />
+      {!dimuat ? (
+        <p className="muted">Memuat jadwal…</p>
+      ) : gagal ? (
+        <>
+          <p className="muted">
+            Jadwal tidak bisa dimuat — periksa koneksi, lalu coba lagi.
+          </p>
+          <button type="button" className="btn ghost" onClick={muat}>
+            Coba Lagi
+          </button>
+        </>
+      ) : (
+        <>
+          {aktif ? (
+            <div style={{ marginBottom: 4 }}>
+              <p style={{ margin: "4px 0" }}>
+                Jadwal aktif: <b>{aktif.judul}</b>
+              </p>
+              <p className="muted" style={{ margin: "4px 0" }}>
+                {aktif.nama_file || "jadwal.pdf"} · {formatUkuranJadwal(aktif.ukuran)} ·
+                diunggah {tanggalWaktuWIB(aktif.created_at)}
+              </p>
+              {rows.length > 1 && (
+                <p className="muted" style={{ margin: "4px 0" }}>
+                  Ada {rows.length - 1} jadwal lain dalam daftar — kelola
+                  lengkapnya lewat tombol Lihat Jadwal di bawah.
+                </p>
+              )}
+            </div>
+          ) : (
+            <p style={{ margin: "4px 0" }}>
+              Jadwal aktif: <b>Belum ada jadwal</b> — unggah PDF pertama
+              lewat formulir di bawah.
+            </p>
+          )}
+          <form onSubmit={unggah}>
+            <label htmlFor="pengaturan-jadwal-judul">Judul Jadwal</label>
+            <input
+              id="pengaturan-jadwal-judul"
+              type="text"
+              value={judul}
+              maxLength={200}
+              onChange={(e) => setJudul(e.target.value)}
+              placeholder="mis. Jadwal Pelajaran Semester Ganjil 2026/2027"
+            />
+            <label htmlFor="pengaturan-jadwal-file">Berkas PDF (maks 15 MB)</label>
+            <input
+              id="pengaturan-jadwal-file"
+              ref={fileRef}
+              type="file"
+              accept="application/pdf,.pdf"
+              onChange={(e) => pilihFile(e.target.files?.[0] || null)}
+            />
+            {file && (
+              <p className="muted" style={{ margin: "6px 0 0" }}>
+                {file.name} · {formatUkuranJadwal(file.size)}
+              </p>
+            )}
+            {uploading && (
+              <div style={{ marginTop: 12 }} role="status">
+                <div
+                  style={{
+                    height: 8,
+                    borderRadius: 999,
+                    background: "var(--border, #dde3df)",
+                    overflow: "hidden",
+                  }}
+                >
+                  <div
+                    style={{
+                      height: "100%",
+                      width: `${progress}%`,
+                      background: "var(--primary)",
+                      transition: "width .2s ease",
+                    }}
+                  />
+                </div>
+                <p className="muted" style={{ margin: "6px 0 0" }}>
+                  Mengunggah… {progress}%
+                </p>
+              </div>
+            )}
+            <div className="inline-form" style={{ marginTop: 14 }}>
+              <button type="submit" className="btn" disabled={!formValid}>
+                {uploading ? "Mengunggah…" : aktif ? "Ganti PDF Jadwal" : "Unggah PDF Jadwal"}
+              </button>
+              {aktif && (
+                <button
+                  type="button"
+                  className="btn ghost"
+                  disabled={uploading}
+                  onClick={() => setKonfirmasiHapus(true)}
+                >
+                  Hapus
+                </button>
+              )}
+              <Link className="btn ghost" href="/admin/jadwal">
+                Lihat Jadwal
+              </Link>
+            </div>
+          </form>
+        </>
+      )}
+      {konfirmasiHapus && aktif && (
+        <div
+          className="sheet-backdrop"
+          onClick={() => !hapusBusy && setKonfirmasiHapus(false)}
+        >
+          <div
+            className="sheet-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Hapus jadwal pelajaran"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2>Hapus Jadwal Ini?</h2>
+            <p>
+              Jadwal <b>{aktif.judul}</b> akan dihapus beserta berkas
+              PDF-nya. Guru tidak bisa lagi melihat jadwal ini.
+            </p>
+            <div className="actions" style={{ marginTop: 16 }}>
+              <button
+                type="button"
+                className="btn ghost"
+                disabled={hapusBusy}
+                onClick={() => setKonfirmasiHapus(false)}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                className="btn danger"
+                disabled={hapusBusy}
+                onClick={doHapus}
+              >
+                {hapusBusy ? "Menghapus…" : "Hapus Jadwal"}
               </button>
             </div>
           </div>

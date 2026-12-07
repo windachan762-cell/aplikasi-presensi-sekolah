@@ -218,7 +218,7 @@ export default function GuruHome() {
           </Link>
           <Link href="/guru/jadwal">
             <span className="nav-ic"><NavIcon name="calendar" size={21} /></span>
-            Jadwal Pelajaran
+            Lihat Jadwal
           </Link>
           <Link href="/guru/pengaturan">
             <span className="nav-ic"><NavIcon name="gear" size={21} /></span>
