@@ -1,0 +1,25 @@
+# Rahasia — jangan pernah commit
+.env
+.env.*
+KEYSTORE.txt
+keystore.properties
+local.properties
+*token*.txt
+*secret*.txt
+
+# Dependensi & hasil build
+node_modules/
+.next/
+.vercel/
+.gradle/
+build/
+manual-build/
+tsconfig.tsbuildinfo
+
+# Data lokal & log
+local-dev.db
+local-dev.db-*
+*.log
+public/uploads/
+
+.DS_Store

@@ -1,0 +1,50 @@
+plugins {
+    id 'com.android.application'
+}
+
+def keystoreProps = new Properties()
+def ksFile = rootProject.file('keystore.properties')
+if (ksFile.exists()) {
+    keystoreProps.load(new FileInputStream(ksFile))
+}
+
+android {
+    namespace 'id.yppiqomatur.absensi'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'id.yppiqomatur.absensi'
+        minSdk 21
+        targetSdk 36
+        versionCode 8
+        versionName '1.7'
+    }
+
+    signingConfigs {
+        release {
+            if (ksFile.exists()) {
+                storeFile rootProject.file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    // APK universal: satu berkas untuk semua ARM — TANPA splits.abi / bundle.
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+}

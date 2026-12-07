@@ -1,0 +1,15 @@
+-- ============================================================
+-- Migrasi 2026-12-05: Pengaturan kalender rekap per bulan
+-- (jumlah hari + tanggal diblok merah, bisa diatur admin).
+--
+-- TIDAK ADA perubahan skema: pengaturan disimpan di tabel
+-- `settings` (key-value) yang SUDAH ADA di SQLite file & Turso,
+-- dengan kunci per bulan:
+--   key   = 'rekap_cal:YYYY-MM'   (contoh 'rekap_cal:2026-04')
+--   value = JSON {"days":28,"red":[3,10,25]}
+--
+-- Bulan tanpa baris = bawaan kalender (jumlah hari sebenarnya,
+-- hari Minggu diblok merah). Menjalankan berkas ini tidak
+-- mengubah apa pun (idempoten); disimpan sebagai dokumentasi.
+-- ============================================================
+SELECT 1;

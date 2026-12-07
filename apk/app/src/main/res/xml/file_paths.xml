@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Ketiga root ini harus selalu selaras dengan direktori yang dicoba
+         createImageFile() di MainActivity: cache, files internal, dan
+         external-files. Root yang hilang = FileProvider melempar
+         IllegalArgumentException "Failed to find configured root". -->
+    <cache-path name="camera" path="camera/" />
+    <files-path name="camera_files" path="camera/" />
+    <external-files-path name="camera_ext" path="camera/" />
+</paths>

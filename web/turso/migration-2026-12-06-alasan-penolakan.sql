@@ -1,0 +1,11 @@
+-- ============================================================
+-- Migrasi 2026-12-06: fitur ALASAN PENOLAKAN presensi.
+-- Jalankan SEKALI pada database Turso produksi. Aman: kolom
+-- boleh NULL sehingga semua baris presensi lama otomatis
+-- terbaca "tanpa alasan tertulis".
+-- Catatan: aplikasi juga memeriksa & menambah kolom ini secara
+-- otomatis saat runtime (ensureTolakColumns di
+-- src/lib/tolak-server.ts), jadi migrasi manual ini bersifat
+-- cadangan/dokumentasi.
+-- ============================================================
+ALTER TABLE attendance ADD COLUMN alasan_tolak TEXT;  -- alasan tertulis admin saat status='tolak'; NULL bila ditolak tanpa alasan / di-ACC / menunggu

@@ -1,0 +1,1 @@
+{"crons":[{"path":"/api/cron/hapus-foto-lama","schedule":"15 2 * * *"}]}

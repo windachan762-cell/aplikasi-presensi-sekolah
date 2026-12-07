@@ -1,0 +1,10 @@
+node_modules/
+.next/
+.env.local
+.env*.local
+*.log
+.DS_Store
+# Basis data & unggahan fallback dev lokal
+local-dev.db
+local-dev.db-*
+public/uploads/
