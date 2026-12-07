@@ -190,6 +190,38 @@ export default function GuruHome() {
           sesi pengganti tercatat terpisah sebagai “Honor Guru Piket” di slip Anda.
         </p>
       </div>
+      {/* Menu pemintasan guru — meniru pola "Jalan pintas" Beranda
+          Admin (permintaan user 2026-12-07): guru juga punya jalan
+          pintas ke menu-menu utamanya, bukan hanya admin. */}
+      <div className="card">
+        <h2>Jalan pintas</h2>
+        <div className="shortcut-grid">
+          <Link href="/guru/absen">
+            <span className="nav-ic"><NavIcon name="camera" size={21} /></span>
+            Presensi Mengajar
+          </Link>
+          <Link href="/guru/piket">
+            <span className="nav-ic"><NavIcon name="swap" size={21} /></span>
+            Presensi Piket
+          </Link>
+          <Link href="/guru/riwayat">
+            <span className="nav-ic"><NavIcon name="history" size={21} /></span>
+            Riwayat Presensi
+          </Link>
+          <Link href="/guru/honor">
+            <span className="nav-ic"><NavIcon name="wallet" size={21} /></span>
+            Slip Honor
+          </Link>
+          <Link href="/guru/slip">
+            <span className="nav-ic"><NavIcon name="banknote" size={21} /></span>
+            Slip Gaji
+          </Link>
+          <Link href="/guru/pengaturan">
+            <span className="nav-ic"><NavIcon name="gear" size={21} /></span>
+            Pengaturan
+          </Link>
+        </div>
+      </div>
       {todayState === "ok" && ongoing.length > 0 && (
         <div className="card">
           <h2>Sesi Berlangsung</h2>
