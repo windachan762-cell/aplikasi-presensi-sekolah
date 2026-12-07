@@ -34,6 +34,13 @@ export function kunciPeriodeBawaan(ctx: PeriodeKonteks): string {
   return (ctx.aktif ?? ctx.pertama).kunci;
 }
 
+/** Label mode gajian untuk teks antarmuka: "Per 2 Minggu" pada mode
+ *  dua_mingguan, "Per Bulan" pada mode bulanan. Konteks belum termuat
+ *  (null) memakai bunyi dua_mingguan — mode yang berjalan di produksi. */
+export function labelModePeriode(ctx: PeriodeKonteks | null): string {
+  return ctx?.mode === "bulanan" ? "Per Bulan" : "Per 2 Minggu";
+}
+
 /**
  * Pemberitahuan keadaan "periode gajian belum dimulai" (mode 2
  * Minggu, hari ini sebelum periode pertama). Ditempatkan halaman
@@ -279,11 +286,11 @@ function PemilihDuaMingguan({
             className="sheet-panel periode-sheet"
             role="dialog"
             aria-modal="true"
-            aria-label="Pilih periode gajian"
+            aria-label="Pilih periode per 2 minggu"
           >
             <div className="periode-sheet-head">
               <div style={{ minWidth: 0 }}>
-                <h2>Pilih Periode Gajian</h2>
+                <h2>Pilih Periode Per 2 Minggu</h2>
                 <p className="muted" style={{ margin: 0, fontSize: 13 }}>
                   Periode pertama dimulai{" "}
                   <b>{tanggalPanjang(ctx.anchor)}</b> — daftar berhenti
@@ -396,7 +403,7 @@ export default function PeriodePicker({
         id={id}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        aria-label="Periode gajian"
+        aria-label="Periode per bulan"
       >
         {ctx.daftar.map((p) => (
           <option key={p.kunci} value={p.kunci}>

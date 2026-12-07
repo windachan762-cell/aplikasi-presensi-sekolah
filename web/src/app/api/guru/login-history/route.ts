@@ -25,7 +25,9 @@ export async function GET() {
   if ("res" in r) return r.res;
 
   await purgeOldLoginHistory();
-  const { rows, total } = await listLoginHistoryForUser(r.user.id, 50);
+  // Maksimal 5 entri terbaru saja (keputusan user 2026-12-07:
+  // riwayat login di Beranda cukup 5, tidak perlu daftar panjang).
+  const { rows, total } = await listLoginHistoryForUser(r.user.id, 5);
   const mySid = await currentSessionId();
 
   return NextResponse.json({

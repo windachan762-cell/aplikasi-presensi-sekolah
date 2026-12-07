@@ -5,6 +5,7 @@ import { NavIcon } from "@/components/Shell";
 import Petunjuk from "@/components/Petunjuk";
 import PeriodePicker, {
   kunciPeriodeBawaan,
+  labelModePeriode,
   PeriodeBelumMulaiNote,
   periodeDariKonteks,
   PeriodeKonteksError,
@@ -122,7 +123,7 @@ export default function SlipGajiSayaPage() {
               aria-pressed={mode === "periode"}
               onClick={() => setMode("periode")}
             >
-              Periode Gajian
+              {labelModePeriode(ctx)}
             </button>
           </div>
         </div>
@@ -141,7 +142,7 @@ export default function SlipGajiSayaPage() {
         ) : (
           <div className="grid2" style={{ marginTop: 12 }}>
             <div>
-              <label htmlFor="guru-slip-periode">Periode gajian</label>
+              <label htmlFor="guru-slip-periode">Periode {labelModePeriode(ctx)}</label>
               {ctx ? (
                 <PeriodePicker
                   id="guru-slip-periode"

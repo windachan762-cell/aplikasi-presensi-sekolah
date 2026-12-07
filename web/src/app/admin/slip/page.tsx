@@ -8,6 +8,7 @@ import { useProfile } from "@/lib/useProfile";
 import { NAMA_BULAN, periodeSekarangWIB, tanggalPanjang } from "@/lib/format";
 import PeriodePicker, {
   kunciPeriodeBawaan,
+  labelModePeriode,
   PeriodeBelumMulaiNote,
   periodeDariKonteks,
   PeriodeKonteksError,
@@ -144,7 +145,7 @@ export default function SlipGuruPage() {
                 aria-pressed={mode === "periode"}
                 onClick={() => setMode("periode")}
               >
-                Periode Gajian
+                {labelModePeriode(ctx)}
               </button>
               <button
                 type="button"
@@ -187,7 +188,7 @@ export default function SlipGuruPage() {
         ) : (
           <div className="grid2">
             <div>
-              <label htmlFor="slip-periode">Periode gajian</label>
+              <label htmlFor="slip-periode">Periode {labelModePeriode(ctx)}</label>
               {ctx ? (
                 <PeriodePicker
                   id="slip-periode"

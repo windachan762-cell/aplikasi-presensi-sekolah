@@ -19,7 +19,7 @@ import {
 import type { ModeGajian } from "@/lib/periode";
 import { rp, tanggalPanjang } from "@/lib/format";
 import { hariIniWIB, jamTitik, selesaiEfektif, sisaWaktuText } from "@/lib/selesai";
-import type { Assignment, Attendance, TeacherPosition } from "@/lib/types";
+import type { Assignment, Attendance } from "@/lib/types";
 
 type TodayRow = Attendance & { mapel: string };
 
@@ -57,17 +57,13 @@ export default function GuruHome() {
       .catch(() => setLogins([]));
   }, [profile, configured]);
 
-  // Jabatan guru ini sendiri (endpoint penugasan untuk akun mengajar
-  // mengembalikan miliknya) — ditampilkan di kartu sambutan hanya
-  // bila ada; kegagalan muat cukup menyembunyikannya.
-  const [myPositions, setMyPositions] = useState<string[]>([]);
-
-  useEffect(() => {
-    if (!profile || !configured) return;
-    apiGet<{ teacherPositions: TeacherPosition[] }>("/api/teacher-positions")
-      .then((d) => setMyPositions(d.teacherPositions.map((p) => p.position)))
-      .catch(() => setMyPositions([]));
-  }, [profile, configured]);
+  // Jabatan guru ini sendiri — diambil dari profile.positions
+  // (/api/auth/me menyaring teacher_positions milik data guru akun
+  // ini di server). JANGAN memanggil /api/teacher-positions tanpa
+  // ?teacher_id= di sini: untuk pemanggil admin endpoint itu
+  // mengembalikan jabatan SEMUA guru, sehingga kartu sambutan
+  // sempat menampilkan seluruh katalog (bug 2026-12-07).
+  const myPositions = profile?.positions ?? [];
 
   useEffect(() => {
     const t = setInterval(() => setTick(Date.now()), 30000);
