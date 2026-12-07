@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, query } from "@/lib/db";
 import { ensureSelesaiColumns } from "@/lib/selesai-server";
-import { akhirTerencanaMs, selesaiEfektif } from "@/lib/selesai";
+import { akhirTerencanaMs, jamTitik, selesaiEfektif } from "@/lib/selesai";
 import {
   ambilKonfigCron,
   catatJalanCron,
   sekarangWibString,
 } from "@/lib/cron-otomatis-server";
+import { kirimPush, userIdsUntukTeacherRow } from "@/lib/notifikasi-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -87,13 +88,64 @@ async function jalankan(req: NextRequest) {
   }
 
   await catatJalanCron(sekarangWibString(), diselesaikan);
+
+  /* ----- Pengingat sesi (notifikasi push) -----
+   * Sesi yang akhir terencananya tinggal ≤ 10 menit lagi dan belum
+   * diselesaikan: gurunya diingatkan SEKALI (kolom
+   * pengingat_terkirim ditandai lebih dulu dengan syarat penjaga,
+   * agar panggilan cron semenit berikutnya tidak mengulang).
+   * kirimPush tidak pernah melempar; kegagalannya tidak mengubah
+   * hasil tugas utama cron ini. */
+  let pengingat = 0;
+  try {
+    const calon = await query(
+      `SELECT a.id, a.date, a.end_time, a.teacher_id, a.jenis,
+              ta.jenjang AS asg_jenjang, ta.subject AS asg_subject
+       FROM attendance a
+       LEFT JOIN teaching_assignments ta ON ta.id = a.assignment_id
+       WHERE a.selesai_jenis IS NULL AND a.status != 'tolak'
+         AND (a.pengingat_terkirim IS NULL OR a.pengingat_terkirim = 0)`
+    );
+    for (const row of calon) {
+      const akhirMs = akhirTerencanaMs(String(row.date), String(row.end_time));
+      if (Number.isNaN(akhirMs)) continue;
+      const sisaMs = akhirMs - now;
+      if (sisaMs <= 0 || sisaMs > 10 * 60_000) continue;
+      const upd = await db().execute({
+        sql:
+          "UPDATE attendance SET pengingat_terkirim = 1 WHERE id = ? " +
+          "AND (pengingat_terkirim IS NULL OR pengingat_terkirim = 0) " +
+          "AND selesai_jenis IS NULL",
+        args: [String(row.id)],
+      });
+      if (upd.rowsAffected === 0) continue;
+      const labelMapel =
+        row.asg_jenjang && row.asg_subject
+          ? `${String(row.asg_subject)} — ${String(row.asg_jenjang)}`
+          : row.jenis === "piket"
+            ? "Piket"
+            : "Mengajar";
+      await kirimPush({
+        keUserIds: await userIdsUntukTeacherRow(String(row.teacher_id)),
+        jenis: "pengingat_sesi",
+        judul: "Pengingat sesi mengajar",
+        isi: `Sesi ${labelMapel} berakhir pukul ${jamTitik(String(row.end_time))}. Bila selesai lebih awal, jangan lupa tekan tombol Selesai.`,
+        url: "/guru",
+      });
+      pengingat++;
+    }
+  } catch (e) {
+    console.error("[cron selesai-otomatis] pengingat sesi gagal:", e);
+  }
+
   console.log(
-    `[cron selesai-otomatis] ${diselesaikan} sesi diselesaikan dari ${kandidat.length} kandidat belum selesai.`
+    `[cron selesai-otomatis] ${diselesaikan} sesi diselesaikan dari ${kandidat.length} kandidat belum selesai; ${pengingat} pengingat sesi dikirim.`
   );
   return NextResponse.json({
     ok: true,
     diselesaikan,
     diperiksa: kandidat.length,
+    pengingat,
   });
 }
 

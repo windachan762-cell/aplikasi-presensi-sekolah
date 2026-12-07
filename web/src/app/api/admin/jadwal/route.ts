@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { err, requireAdmin } from "@/lib/api-server";
 import { createJadwal } from "@/lib/jadwal-server";
+import { kirimPush } from "@/lib/notifikasi-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,5 +33,19 @@ export async function POST(req: NextRequest) {
     ukuran: Number.isFinite(ukuranRaw) && ukuranRaw >= 0 ? Math.floor(ukuranRaw) : null,
     dibuat_oleh: r.user.id,
   });
+  /* Notifikasi push ke semua guru: jadwal baru tersedia.
+   * kirimPush tidak pernah melempar — kegagalannya tidak boleh
+   * menggagalkan pendaftaran jadwal. */
+  try {
+    await kirimPush({
+      kePeran: "guru",
+      jenis: "jadwal_baru",
+      judul: "Jadwal pelajaran baru",
+      isi: `Admin mengunggah jadwal baru: “${judul}”. Ketuk untuk melihat.`,
+      url: "/guru/jadwal",
+    });
+  } catch (e) {
+    console.error("[notifikasi] pemicu jadwal_baru gagal:", e);
+  }
   return NextResponse.json({ jadwal, message: "Jadwal pelajaran tersimpan." });
 }
