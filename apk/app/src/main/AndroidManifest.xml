@@ -10,6 +10,8 @@
         android:maxSdkVersion="32" />
     <!-- Android 13+: akses media gambar -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- Android 13+: izin menampilkan notifikasi push (FCM) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Android 11+: tanpa deklarasi ini, aplikasi kamera tidak terlihat
          oleh package visibility dan tombol kamera web jatuh ke pemilih berkas -->
@@ -31,6 +33,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -38,6 +41,21 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Penerima pesan FCM (judul/isi ditampilkan di kanal "presensi";
+             ketukan membuka rute data.url di WebView) -->
+        <service
+            android:name=".PresensiMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- Kanal bawaan untuk pesan yang ditampilkan sistem -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="presensi" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

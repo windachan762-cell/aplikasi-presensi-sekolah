@@ -29,6 +29,7 @@ import android.view.animation.DecelerateInterpolator;
 import android.view.animation.LinearInterpolator;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
+import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -45,6 +46,10 @@ import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
 
+import com.google.firebase.messaging.FirebaseMessaging;
+
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
@@ -58,6 +63,7 @@ public class MainActivity extends Activity {
     private static final String HOME_URL = "https://presensi.andxinstore.eu.org";
     private static final int FILE_CHOOSER_REQUEST = 1001;
     private static final int PERMISSION_REQUEST = 1002;
+    private static final int NOTIF_PERMISSION_REQUEST = 1003;
 
     private static final String STATE_CAMERA_URI = "state_camera_uri";
     private static final String STATE_CHOOSER_PENDING = "state_chooser_pending";
@@ -74,6 +80,9 @@ public class MainActivity extends Activity {
     // agar URI foto kamera tidak hilang bila sistem membunuh proses aplikasi
     // selagi aplikasi kamera terbuka (kejadian umum di HP RAM kecil).
     private boolean chooserPending = false;
+    // Pendengar token FCM: meneruskan token baru ke WebView sebagai
+    // CustomEvent 'presensi-token' (kontrak PushBridge sisi web).
+    private FcmTokenStore.Listener fcmListener;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -264,15 +273,136 @@ public class MainActivity extends Activity {
             }
         });
 
+        // --- Notifikasi push (FCM) ---
+        // Jembatan token untuk PushBridge sisi web: window.PresensiNative
+        // .getToken() menjawab token perangkat yang tersimpan. Harus
+        // terpasang SEBELUM halaman pertama dimuat.
+        webView.addJavascriptInterface(new PresensiNativeBridge(), "PresensiNative");
+        PresensiMessagingService.pastikanKanal(this);
+        fcmListener = token -> dorongTokenKeWeb(token);
+        FcmTokenStore.setListener(fcmListener);
+        mulaiFcm();
+        mintaIzinNotifikasi();
+
         if (savedInstanceState == null) {
             // Mulai dingin: buang cache sumber daya WebView agar halaman
             // terbaru selalu yang dimuat (obat tampilan basi dari cache).
             // Cookie dan penyimpanan DOM sengaja TIDAK disentuh — sesi
             // login user harus tetap utuh.
             webView.clearCache(true);
-            webView.loadUrl(HOME_URL);
+            // Dibuka dari ketukan notifikasi? Langsung ke rute tujuannya.
+            String awal = urlDariNotifikasi(getIntent());
+            webView.loadUrl(awal != null ? awal : HOME_URL);
         } else {
             webView.restoreState(savedInstanceState);
+        }
+    }
+
+    // ---------- Notifikasi push (FCM) ----------
+
+    /**
+     * Objek yang diekspos ke halaman web sebagai window.PresensiNative.
+     * PushBridge memanggil getToken() setiap halaman selesai dimuat dan
+     * mendaftarkan hasilnya ke server atas nama akun yang sedang masuk.
+     */
+    public class PresensiNativeBridge {
+        @JavascriptInterface
+        public String getToken() {
+            return FcmTokenStore.getToken(getApplicationContext());
+        }
+    }
+
+    /**
+     * Bootstrap FCM setiap aplikasi dibuka:
+     * - berlangganan topik "semua-perangkat" (siaran admin ke semua HP
+     *   yang memasang APK, TANPA perlu login — langganan idempoten), dan
+     * - ambil token perangkat terkini lalu simpan; PushBridge akan
+     *   mengambilnya lewat getToken() / event 'presensi-token'.
+     * Semua kegagalan ditelan: WebView adalah fungsi utama aplikasi.
+     */
+    private void mulaiFcm() {
+        try {
+            FirebaseMessaging.getInstance()
+                    .subscribeToTopic(PresensiMessagingService.TOPIK_SEMUA_PERANGKAT);
+        } catch (Exception ignored) {
+        }
+        try {
+            FirebaseMessaging.getInstance().getToken()
+                    .addOnCompleteListener(task -> {
+                        try {
+                            if (task.isSuccessful() && task.getResult() != null) {
+                                FcmTokenStore.setToken(getApplicationContext(), task.getResult());
+                            }
+                        } catch (Exception ignored) {
+                        }
+                    });
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Dorong token ke WebView sebagai CustomEvent 'presensi-token'. */
+    private void dorongTokenKeWeb(final String token) {
+        if (webView == null || token == null) return;
+        final String js = "try{window.dispatchEvent(new CustomEvent('presensi-token',{detail:"
+                + JSONObject.quote(token) + "}));}catch(e){}";
+        webView.post(() -> {
+            try {
+                if (webView != null) webView.evaluateJavascript(js, null);
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    /**
+     * Minta izin notifikasi (Android 13+) SEKALI saja, saat pertama
+     * aplikasi dibuka. Ditolak pun aplikasi berjalan normal — tidak
+     * diminta berulang-ulang.
+     */
+    private void mintaIzinNotifikasi() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        try {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                    == PackageManager.PERMISSION_GRANTED) return;
+            android.content.SharedPreferences sp =
+                    getSharedPreferences("presensi_fcm", MODE_PRIVATE);
+            if (sp.getBoolean("izin_notif_diminta", false)) return;
+            sp.edit().putBoolean("izin_notif_diminta", true).apply();
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    NOTIF_PERMISSION_REQUEST);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * Rute tujuan dari ketukan notifikasi. Server mengirim data.url
+     * sebagai rute dalam aplikasi ("/guru/riwayat", "/admin/verifikasi",
+     * "/"); hanya rute relatif dan URL di host sendiri yang diterima.
+     */
+    private String urlDariNotifikasi(Intent intent) {
+        if (intent == null) return null;
+        try {
+            String url = intent.getStringExtra("url");
+            if (url == null) return null;
+            url = url.trim();
+            if (url.isEmpty()) return null;
+            if (url.startsWith("/")) return HOME_URL + url;
+            if (url.startsWith(HOME_URL)) return url;
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        // Aplikasi sedang terbuka saat notifikasi diketuk (launchMode
+        // singleTop): arahkan WebView ke rute tujuan notifikasi.
+        String target = urlDariNotifikasi(intent);
+        if (target != null && webView != null) {
+            if (errorView != null) errorView.setVisibility(View.GONE);
+            webView.setVisibility(View.VISIBLE);
+            webView.loadUrl(target);
         }
     }
 
@@ -643,6 +773,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (fcmListener != null) {
+            FcmTokenStore.clearListener(fcmListener);
+            fcmListener = null;
+        }
         // Lepaskan callback file yang masih tertunda agar WebView tidak
         // menunggu selamanya bila Activity dihancurkan di tengah chooser.
         deliverFileResult(null);

@@ -1,5 +1,6 @@
 plugins {
     id 'com.android.application'
+    id 'com.google.gms.google-services'
 }
 
 def keystoreProps = new Properties()
@@ -16,8 +17,8 @@ android {
         applicationId 'id.yppiqomatur.absensi'
         minSdk 21
         targetSdk 36
-        versionCode 8
-        versionName '1.7'
+        versionCode 9
+        versionName '1.8'
     }
 
     signingConfigs {
@@ -47,4 +48,8 @@ android {
 
 dependencies {
     implementation 'androidx.core:core:1.13.1'
+    // Notifikasi push FCM (token perangkat, topik "semua-perangkat",
+    // PresensiMessagingService). Versi diselaraskan Firebase BoM.
+    implementation platform('com.google.firebase:firebase-bom:33.16.0')
+    implementation 'com.google.firebase:firebase-messaging'
 }

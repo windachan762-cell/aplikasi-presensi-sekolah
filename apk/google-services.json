@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "192475509987",
+    "project_id": "presensi-69491",
+    "storage_bucket": "presensi-69491.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:192475509987:android:3680a720769ec4d27201d6",
+        "android_client_info": {
+          "package_name": "id.yppiqomatur.absensi"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAjV1uB5KxrmI7SVEOT7ltLfJ4kgW9fIK4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
