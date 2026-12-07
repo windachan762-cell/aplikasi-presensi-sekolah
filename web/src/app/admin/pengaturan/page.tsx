@@ -9,7 +9,7 @@ import TtdSetup from "@/components/TtdSetup";
 import PasswordInput from "@/components/PasswordInput";
 import Petunjuk from "@/components/Petunjuk";
 import { useToast } from "@/components/Toast";
-import { tanggalPanjang } from "@/lib/format";
+import { tanggalPanjang, tanggalSingkat } from "@/lib/format";
 import type { ModeGajian } from "@/lib/periode";
 
 /**
@@ -21,6 +21,10 @@ import type { ModeGajian } from "@/lib/periode";
  * Persetujuan pengajuan ganti sandi guru tetap di menu Akun & Keamanan.
  * Kartu "Backup & Data" hanya pintu masuk ke halaman /admin/backup —
  * fungsi backup/restore/hapus data tinggal di sana.
+ * Kartu "Cron Eksternal — Selesai Otomatis Presensi" mengelola link
+ * cron pihak ketiga (cron-job.org) yang menuntaskan sesi lewat
+ * /api/cron/selesai-otomatis; kuncinya tinggal di tabel
+ * cron_otomatis_config, tidak pernah di settings.
  */
 export default function PengaturanAdminPage() {
   const { profile } = useProfile({ requireAdmin: true });
@@ -112,6 +116,7 @@ export default function PengaturanAdminPage() {
         </form>
       </div>
       <ModeGajianCard />
+      <CronOtomatisCard />
       <div className="card">
         <h2>Autentikasi 2 faktor (2FA)</h2>
         <TotpSetup enabled={Boolean(profile?.totp_enabled)} />
@@ -305,6 +310,255 @@ function ModeGajianCard() {
             </button>
           </div>
         </>
+      )}
+    </div>
+  );
+}
+
+interface CronOtomatisResp {
+  aktif: boolean;
+  kunciAda: boolean;
+  url: string | null;
+  terakhir_jalan: string | null;
+  terakhir_jumlah: number | null;
+}
+
+/** "7 Des 2026 · 21.05.03" dari cap "yyyy-mm-dd hh:mm:ss" WIB tersimpan. */
+function tampilTerakhirJalan(s: string): string {
+  const [ymd, jam] = s.split(" ");
+  return `${tanggalSingkat(ymd)} · ${(jam || "").replace(/:/g, ".")}`;
+}
+
+/**
+ * Kartu CRON EKSTERNAL — SELESAI OTOMATIS PRESENSI (khusus admin).
+ * Sesi yang jam selesainya lewat ditandai selesai secara otomatis;
+ * agar terjadi TEPAT WAKTU (bukan hanya diturunkan saat halaman
+ * dibuka), layanan cron gratis cron-job.org memanggil link di kartu
+ * ini setiap 1 menit. Cron bawaan Vercel hanya berjalan sekali
+ * sehari, jadi tidak dipakai untuk ini. Kunci di dalam link tinggal
+ * di tabel cron_otomatis_config — tidak pernah di settings, karena
+ * /api/settings terbuka untuk semua pengguna yang masuk.
+ */
+function CronOtomatisCard() {
+  const toast = useToast();
+  const [dimuat, setDimuat] = useState(false);
+  const [aktif, setAktif] = useState(true);
+  const [kunciAda, setKunciAda] = useState(false);
+  const [url, setUrl] = useState<string | null>(null);
+  const [terakhirJalan, setTerakhirJalan] = useState<string | null>(null);
+  const [terakhirJumlah, setTerakhirJumlah] = useState<number | null>(null);
+  const [aksiBusy, setAksiBusy] = useState("");
+  const [konfirmasiAcak, setKonfirmasiAcak] = useState(false);
+
+  function terapkan(d: CronOtomatisResp) {
+    setAktif(d.aktif);
+    setKunciAda(d.kunciAda);
+    setUrl(d.url);
+    setTerakhirJalan(d.terakhir_jalan);
+    setTerakhirJumlah(d.terakhir_jumlah);
+    setDimuat(true);
+  }
+
+  useEffect(() => {
+    apiGet<CronOtomatisResp>("/api/admin/cron-otomatis")
+      .then(terapkan)
+      .catch(() => setDimuat(true));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function kirimAksi(aksi: string, body: Record<string, unknown>, pesanSukses: string) {
+    setAksiBusy(aksi);
+    try {
+      const d = await apiSend<CronOtomatisResp>("/api/admin/cron-otomatis", "POST", body);
+      terapkan(d);
+      toast.success(pesanSukses);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal menjalankan aksi cron. Coba lagi.");
+    }
+    setAksiBusy("");
+  }
+
+  const buatLink = () =>
+    kirimAksi("buat", { aksi: "buat" }, "Link cron dibuat. Salin linknya, lalu ikuti petunjuk cron-job.org di kartu ini.");
+
+  async function doAcakUlang() {
+    await kirimAksi(
+      "acak-ulang",
+      { aksi: "acak-ulang" },
+      "Kunci cron dibuat ulang. Perbarui URL di cron-job.org dengan link baru di kartu ini."
+    );
+    setKonfirmasiAcak(false);
+  }
+
+  const toggleAktif = () =>
+    kirimAksi(
+      "aktif",
+      { aksi: "aktif", nilai: !aktif },
+      !aktif
+        ? "Cron selesai otomatis diaktifkan."
+        : "Cron selesai otomatis dinonaktifkan — panggilan cron akan ditolak sampai diaktifkan lagi."
+    );
+
+  async function salin() {
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Link cron disalin.");
+    } catch {
+      // Cadangan untuk WebView lama: pilih teks di kolom, coba perintah
+      // salin lama; bila tetap gagal, admin menyalin manual dari teks
+      // yang sudah terpilih.
+      const el = document.getElementById("link-cron-otomatis") as HTMLInputElement | null;
+      el?.focus();
+      el?.select();
+      let ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch {
+        ok = false;
+      }
+      if (ok) toast.success("Link cron disalin.");
+      else toast.error("Gagal menyalin otomatis — teks link sudah dipilih, salin manual (tekan lama → Salin).");
+    }
+  }
+
+  const sibuk = aksiBusy !== "";
+
+  return (
+    <div className="card">
+      <h2>Cron Eksternal — Selesai Otomatis Presensi</h2>
+      <p className="muted" style={{ marginTop: 0 }}>
+        Sesi mengajar yang jam selesainya sudah lewat ditandai selesai
+        secara otomatis. Agar itu terjadi <b>tepat waktu</b> — bukan hanya
+        saat halaman dibuka — layanan cron eksternal memanggil link di
+        bawah ini <b>setiap 1 menit</b>. Cron bawaan Vercel hanya berjalan
+        sekali sehari, jadi tidak cukup cepat untuk keperluan ini.
+      </p>
+      <Petunjuk
+        steps={[
+          <>
+            Buka <b>cron-job.org</b>, lalu daftar/masuk (gratis).
+          </>,
+          <>
+            Buka menu <b>Cronjobs → Create cronjob</b>.
+          </>,
+          <>
+            Isi <b>Title</b>: <b>Presensi — Selesai Otomatis</b>.
+          </>,
+          <>
+            Isi <b>URL</b>: tempel link dari kartu ini (tekan tombol{" "}
+            <b>Salin</b> di bawah).
+          </>,
+          <>
+            Atur <b>Schedule</b>: <b>Every minute</b> (setiap 1 menit).
+          </>,
+          <>
+            Tekan <b>Save</b>, pastikan status cronjob <b>Enabled</b>, lalu
+            klik <b>Run now</b> sekali untuk menguji.
+          </>,
+          <>
+            Kembali ke kartu ini — kolom <b>Terakhir dijalankan</b> terisi
+            berarti cron sudah bekerja.
+          </>,
+        ]}
+      />
+      <p className="muted">
+        <b>Penting:</b> link di kartu ini mengandung kunci rahasia —
+        jangan dibagikan ke siapa pun. Bila kunci bocor, tekan{" "}
+        <b>Buat Ulang Kunci</b> lalu perbarui URL di cron-job.org dengan
+        link yang baru; link lama langsung berhenti bekerja.
+      </p>
+      {!dimuat ? (
+        <p className="muted">Memuat pengaturan cron…</p>
+      ) : (
+        <>
+          <p style={{ marginBottom: 4 }}>
+            Status: <b>{aktif ? "Aktif" : "Nonaktif"}</b>
+          </p>
+          <p className="muted" style={{ marginTop: 0 }}>
+            Terakhir dijalankan:{" "}
+            {terakhirJalan
+              ? `${tampilTerakhirJalan(terakhirJalan)} (menyelesaikan ${terakhirJumlah ?? 0} sesi)`
+              : "belum pernah — atur cron di cron-job.org mengikuti petunjuk di atas, lalu jalankan sekali (Run now) untuk menguji."}
+          </p>
+          {kunciAda && url ? (
+            <>
+              <label htmlFor="link-cron-otomatis">Link cron (tempel ke cron-job.org)</label>
+              <div style={{ display: "flex", gap: 12 }}>
+                <input
+                  id="link-cron-otomatis"
+                  readOnly
+                  value={url}
+                  onFocus={(e) => e.currentTarget.select()}
+                  style={{ flex: 1, minWidth: 0 }}
+                />
+                <button type="button" className="btn" onClick={salin}>
+                  Salin
+                </button>
+              </div>
+              <div className="inline-form" style={{ marginTop: 14 }}>
+                <button type="button" className="btn" disabled={sibuk} onClick={toggleAktif}>
+                  {aksiBusy === "aktif" ? "Menyimpan…" : aktif ? "Nonaktifkan" : "Aktifkan"}
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  disabled={sibuk}
+                  onClick={() => setKonfirmasiAcak(true)}
+                >
+                  Buat Ulang Kunci
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="muted">Link cron belum dibuat.</p>
+              <button type="button" className="btn" disabled={sibuk} onClick={buatLink}>
+                {aksiBusy === "buat" ? "Membuat…" : "Buat Link Cron"}
+              </button>
+            </>
+          )}
+        </>
+      )}
+      {konfirmasiAcak && (
+        <div
+          className="sheet-backdrop"
+          onClick={() => aksiBusy !== "acak-ulang" && setKonfirmasiAcak(false)}
+        >
+          <div
+            className="sheet-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Buat ulang kunci cron"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2>Buat ulang kunci cron?</h2>
+            <p>
+              Link cron yang lama <b>langsung berhenti bekerja</b>. Setelah
+              ini Anda harus memperbarui URL di cron-job.org dengan link
+              baru dari kartu ini — sampai diperbarui, selesai otomatis
+              tidak berjalan.
+            </p>
+            <div className="actions" style={{ marginTop: 16 }}>
+              <button
+                type="button"
+                className="btn ghost"
+                disabled={aksiBusy === "acak-ulang"}
+                onClick={() => setKonfirmasiAcak(false)}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                className="btn danger"
+                disabled={aksiBusy === "acak-ulang"}
+                onClick={doAcakUlang}
+              >
+                {aksiBusy === "acak-ulang" ? "Membuat…" : "Buat Ulang Kunci"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
