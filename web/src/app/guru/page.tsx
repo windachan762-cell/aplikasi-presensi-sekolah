@@ -216,6 +216,10 @@ export default function GuruHome() {
             <span className="nav-ic"><NavIcon name="banknote" size={21} /></span>
             Slip Gaji
           </Link>
+          <Link href="/guru/jadwal">
+            <span className="nav-ic"><NavIcon name="calendar" size={21} /></span>
+            Jadwal Pelajaran
+          </Link>
           <Link href="/guru/pengaturan">
             <span className="nav-ic"><NavIcon name="gear" size={21} /></span>
             Pengaturan

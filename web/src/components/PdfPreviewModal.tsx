@@ -9,8 +9,13 @@ import { NavIcon } from "./Shell";
  * aplikasi, bukan CDN) agar jalan di WebView APK maupun browser
  * biasa. Saat terbuka dokumen tampil PAS LEBAR (fit-width); tombol
  * zoom memperbesar/memperkecil, dan saat diperbesar area bisa
- * digeser (gulir sentuh / seret tetikus). Tombol Unduh memakai URL
- * yang sama (server mengirim disposition attachment).
+ * digeser (gulir sentuh / seret tetikus). Zoom juga bisa dengan
+ * CUBIT dua jari: selama mencubit, halaman mengikuti jari lewat
+ * transform CSS langsung (tanpa render ulang), dan faktor zoom
+ * final baru diterapkan — dokumen dirender ulang pada skala itu —
+ * saat jari diangkat, dengan posisi gulir dijaga pada titik cubit.
+ * Tombol Unduh memakai URL yang sama (server mengirim disposition
+ * attachment).
  *
  * Komponen ini SENGAJA dimuat malas (next/dynamic, ssr: false) dari
  * halaman pemakai agar pdf.js tidak masuk bundel utama.
@@ -37,6 +42,10 @@ export default function PdfPreviewModal({ url, title, onClose }: Props) {
   const fitScaleRef = useRef(1);
   const renderSeq = useRef(0);
   const [zoom, setZoom] = useState(1); // 1 = pas lebar
+  const zoomRef = useRef(1);
+  // Gulir yang diterapkan SESUDAH render ulang karena zoom cubit:
+  // titik dokumen di bawah kedua jari dijaga tetap di tempatnya.
+  const pendingScrollRef = useRef<{ x: number; y: number } | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
@@ -128,11 +137,119 @@ export default function PdfPreviewModal({ url, title, onClose }: Props) {
 
   // Render ulang saat faktor zoom berubah (dokumen sudah termuat).
   useEffect(() => {
+    zoomRef.current = zoom;
     if (status === "ready" || docRef.current) {
-      renderAll(zoom).catch(() => null);
+      renderAll(zoom)
+        .then(() => {
+          const el = scrollRef.current;
+          const pend = pendingScrollRef.current;
+          if (el && pend) {
+            el.scrollLeft = pend.x;
+            el.scrollTop = pend.y;
+          }
+          pendingScrollRef.current = null;
+        })
+        .catch(() => null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoom]);
+
+  /* ---------- Cubit dua jari untuk zoom (sentuh) ----------
+   * Listener NATIVE (bukan React) agar touchmove bisa dicegah
+   * (passive: false) selama mencubit — gulir halaman/area tidak
+   * ikut bergerak. Selama cubit, pratinjau langsung memakai
+   * transform scale pada pembungkus halaman dengan titik asal di
+   * tengah kedua jari; saat jari diangkat, faktor final masuk ke
+   * state zoom (render ulang pdf.js pada skala itu) dan gulir
+   * digeser proporsional agar titik cubit tidak meloncat. */
+  const pinchRef = useRef<{
+    dist: number;
+    factor: number;
+    target: number;
+    originX: number;
+    originY: number;
+    midClientX: number;
+    midClientY: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!url) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    const jarak = (t: TouchList) =>
+      Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1;
+
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return;
+      const wrap = pagesRef.current;
+      if (!wrap) return;
+      const rect = wrap.getBoundingClientRect();
+      const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+      const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      pinchRef.current = {
+        dist: jarak(e.touches),
+        factor: zoomRef.current,
+        target: zoomRef.current,
+        // Titik asal transform dihitung SEKALI saat cubit mulai
+        // (pembungkus belum bertransformasi, rect masih bersih).
+        originX: midX - rect.left,
+        originY: midY - rect.top,
+        midClientX: midX,
+        midClientY: midY,
+      };
+      wrap.style.transformOrigin = `${pinchRef.current.originX}px ${pinchRef.current.originY}px`;
+      el.style.touchAction = "none";
+    };
+
+    const onMove = (e: TouchEvent) => {
+      const p = pinchRef.current;
+      if (!p || e.touches.length !== 2) return;
+      e.preventDefault();
+      const wrap = pagesRef.current;
+      if (!wrap) return;
+      const target = Math.min(
+        ZOOM_MAX,
+        Math.max(ZOOM_MIN, p.factor * (jarak(e.touches) / p.dist))
+      );
+      p.target = target;
+      wrap.style.transform = `scale(${target / p.factor})`;
+    };
+
+    const onEnd = (e: TouchEvent) => {
+      const p = pinchRef.current;
+      if (!p || e.touches.length >= 2) return;
+      pinchRef.current = null;
+      el.style.touchAction = "";
+      const wrap = pagesRef.current;
+      if (wrap) wrap.style.transform = "";
+      if (Math.abs(p.target - p.factor) < 0.01) return;
+      // Jaga titik dokumen di bawah jari: koordinat isi di bawah
+      // titik tengah cubit diskalakan mengikuti rasio zoom, lalu
+      // gulir digeser agar titik itu kembali ke posisi layar sama
+      // (diterapkan sesudah render ulang selesai — lihat efek zoom).
+      const rect = el.getBoundingClientRect();
+      const vx = p.midClientX - rect.left;
+      const vy = p.midClientY - rect.top;
+      const k = p.target / p.factor;
+      pendingScrollRef.current = {
+        x: (el.scrollLeft + vx) * k - vx,
+        y: (el.scrollTop + vy) * k - vy,
+      };
+      setZoom(p.target);
+    };
+
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: false });
+    el.addEventListener("touchend", onEnd);
+    el.addEventListener("touchcancel", onEnd);
+    return () => {
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+      el.removeEventListener("touchend", onEnd);
+      el.removeEventListener("touchcancel", onEnd);
+      pinchRef.current = null;
+    };
+  }, [url]);
 
   // Kunci gulir halaman di belakang popup + tombol Escape menutup.
   useEffect(() => {

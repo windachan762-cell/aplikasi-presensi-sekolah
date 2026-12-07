@@ -323,6 +323,7 @@ const ADMIN_NAV = [
   { href: "/admin/honor", label: "Honor & Penyesuaian", icon: "banknote" },
   { href: "/admin/slip", label: "Slip Gaji Guru", icon: "wallet" },
   { href: "/admin/libur", label: "Libur", icon: "calendar" },
+  { href: "/admin/jadwal", label: "Jadwal Pelajaran", icon: "calendar" },
   { href: "/admin/rekap", label: "Rekap & Export", icon: "table" },
   { href: "/admin/riwayat", label: "Riwayat Presensi Semua Guru", icon: "history" },
   { href: "/admin/keamanan", label: "Akun & Keamanan", icon: "key" },
@@ -351,6 +352,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/admin/honor": "Honor & Penyesuaian",
   "/admin/slip": "Slip Gaji Guru",
   "/admin/libur": "Libur",
+  "/admin/jadwal": "Jadwal Pelajaran",
   "/admin/rekap": "Rekap & Export",
   "/admin/riwayat": "Riwayat Presensi Semua Guru",
   "/admin/keamanan": "Akun & Keamanan",
@@ -362,6 +364,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/guru/riwayat": "Riwayat",
   "/guru/honor": "Slip Honor",
   "/guru/slip": "Slip Gaji Saya",
+  "/guru/jadwal": "Jadwal Pelajaran",
   "/guru/pengaturan": "Pengaturan",
   "/guru/ganti-sandi": "Pengaturan",
 };
